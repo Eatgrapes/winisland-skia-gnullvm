@@ -21,7 +21,7 @@ version = tomllib.loads((args.registry / "Cargo.toml").read_text())["package"]["
 vcs_info = json.loads((args.registry / ".cargo_vcs_info.json").read_text())
 revision = vcs_info["git"]["sha1"][:20]
 target = "x86_64-pc-windows-gnullvm"
-key = f"{revision}-{target}-d3d-jpegd-jpege-pdf"
+key = f"{revision}-{target}-jpegd-jpege-pdf"
 
 package = args.output / ".package" / "skia-binaries"
 package.mkdir(parents=True, exist_ok=True)

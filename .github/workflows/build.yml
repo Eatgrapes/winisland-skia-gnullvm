@@ -70,7 +70,7 @@ jobs:
           [workspace]
 
           [dependencies]
-          skia-safe = { version = "=$env:SKIA_VERSION", features = ["d3d"] }
+          skia-safe = { version = "=$env:SKIA_VERSION", default-features = false, features = ["binary-cache", "jpeg", "pdf"] }
           "@ | Set-Content -LiteralPath "$builder\Cargo.toml" -Encoding utf8NoBOM
           $metadata = cargo metadata --manifest-path "$builder\Cargo.toml" --format-version 1 | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { throw 'Cargo dependency resolution failed' }
@@ -141,23 +141,32 @@ jobs:
       - name: Upload Skia binaries
         uses: actions/upload-artifact@v7.0.1
         with:
-          name: skia-${{ inputs.skia_version }}-x86_64-pc-windows-gnullvm-d3d
+          name: skia-${{ inputs.skia_version }}-x86_64-pc-windows-gnullvm-core
           path: |
             dist/${{ inputs.skia_version }}/*.tar.gz
             dist/${{ inputs.skia_version }}/*.sha256
           if-no-files-found: error
           retention-days: 30
 
-      - name: Verify WinIsland linking with the packaged cache
+      - name: Verify CPU-only Skia linking with the packaged cache
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          git clone --filter=blob:none --no-checkout https://github.com/WinIslandProject/WinIsland.git .build/WinIsland
-          if ($LASTEXITCODE -ne 0) { throw 'WinIsland checkout failed' }
-          git -C .build/WinIsland checkout f7c3d6e5f1b949b84a3d3d1bbfeb3270bc738ad4
-          if ($LASTEXITCODE -ne 0) { throw 'WinIsland revision checkout failed' }
+          $smoke = Join-Path $env:GITHUB_WORKSPACE '.build/smoke'
+          New-Item -ItemType Directory -Path "$smoke/src" -Force | Out-Null
+          'fn main() { let _ = skia_safe::Paint::default(); }' | Set-Content -LiteralPath "$smoke/src/main.rs" -Encoding utf8NoBOM
+          @"
+          [package]
+          name = "skia-core-smoke"
+          version = "0.1.0"
+          edition = "2021"
+          publish = false
+          [workspace]
+          [dependencies]
+          skia-safe = { version = "=$env:SKIA_VERSION", default-features = false, features = ["binary-cache", "jpeg", "pdf"] }
+          "@ | Set-Content -LiteralPath "$smoke/Cargo.toml" -Encoding utf8NoBOM
           $cache = (Join-Path $env:GITHUB_WORKSPACE 'dist').Replace('\', '/')
           $env:SKIA_BINARIES_URL = "file://$cache/{tag}/skia-binaries-{key}.tar.gz"
-          cargo build --manifest-path .build/WinIsland/Cargo.toml -j 4
-          if ($LASTEXITCODE -ne 0) { throw 'WinIsland GNU LLVM linking failed' }
+          cargo build --manifest-path "$smoke/Cargo.toml" -j 4
+          if ($LASTEXITCODE -ne 0) { throw 'CPU-only Skia linking failed' }
 
